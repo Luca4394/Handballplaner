@@ -1,0 +1,1631 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HVBB Navigator – Oberliga Brandenburg Männer 2026/2027</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Leaflet.js 1.9.4 -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Arial Nova"', 'Inter', 'system-ui', '-apple-system', 'sans-serif']
+                    },
+                    colors: {
+                        hvb: {
+                            navy: '#0f294a',
+                            blue: '#0284c7',
+                            orange: '#ea580c',
+                            emerald: '#059669'
+                        }
+                    }
+                }
+            }
+        };
+    </script>
+
+    <style>
+        body {
+            background-color: #f1f5f9;
+            color: #1e293b;
+            font-family: "Arial Nova", Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+        /* Explizite Mindesthoehe fuer maximale Leaflet-Stabilitaet */
+        #map {
+            height: 540px;
+            min-height: 540px;
+            width: 100%;
+            border-radius: 0.75rem;
+            background-color: #e2e8f0;
+            z-index: 1;
+        }
+        .hall-pin {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 40px;
+            height: 24px;
+            border-radius: 9999px;
+            border: 2px solid #ffffff;
+            box-shadow: 0 3px 8px rgba(15, 23, 42, 0.35);
+            color: #ffffff;
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+        }
+        .user-pulse-wrap {
+            position: relative;
+            width: 24px;
+            height: 24px;
+        }
+        .user-pulse-dot {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 14px;
+            height: 14px;
+            margin: -7px 0 0 -7px;
+            background-color: #2563eb;
+            border: 3px solid #ffffff;
+            border-radius: 9999px;
+            box-shadow: 0 2px 8px rgba(37, 99, 235, 0.65);
+            z-index: 2;
+        }
+        .user-pulse-ring {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 38px;
+            height: 38px;
+            margin: -19px 0 0 -19px;
+            background-color: rgba(37, 99, 235, 0.3);
+            border-radius: 9999px;
+            animation: pulseRing 1.8s ease-out infinite;
+            z-index: 1;
+        }
+        @keyframes pulseRing {
+            0% { transform: scale(0.45); opacity: 0.9; }
+            100% { transform: scale(1.6); opacity: 0; }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- HEADER -->
+    <header class="bg-[#0f294a] text-white shadow-md sticky top-0 z-50 border-b-2 border-orange-500">
+        <div class="max-w-[1600px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-orange-500 border border-white/25 flex items-center justify-center shrink-0 shadow">
+                    <i class="fa-solid fa-basketball text-white text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-extrabold leading-tight">
+                        HVBB Navigator – Oberliga Brandenburg Männer 2026/2027
+                    </h1>
+                    <p class="text-[11px] sm:text-xs text-sky-200">
+                        12 Mannschaften • 132 Saisonspiele • 14 Spielstätten • OpenStreetMap
+                    </p>
+                </div>
+            </div>
+
+            <!-- 3 TABS -->
+            <nav class="flex flex-wrap items-center bg-black/25 p-1 rounded-xl border border-white/15 gap-1">
+                <button id="tab-btn-map" type="button"
+                    class="px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition bg-white text-[#0f294a] shadow-sm">
+                    <i class="fa-solid fa-map-location-dot mr-1"></i> Karte &amp; Route
+                </button>
+                <button id="tab-btn-schedule" type="button"
+                    class="px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition text-sky-100 hover:bg-white/10">
+                    <i class="fa-solid fa-table-list mr-1"></i> OLB Männer 2026/27
+                </button>
+                <button id="tab-btn-halls" type="button"
+                    class="px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition text-sky-100 hover:bg-white/10">
+                    <i class="fa-solid fa-building-columns mr-1"></i> Hallenverzeichnis
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- MAIN CONTENT -->
+    <main class="flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-5">
+
+        <!-- ===================================================== -->
+        <!-- TAB 1: KARTE & ROUTE                                  -->
+        <!-- ===================================================== -->
+        <section id="tab-map" class="grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-4 items-start">
+
+            <!-- LINKE SEITENLEISTE -->
+            <aside class="space-y-4">
+
+                <!-- STARTPUNKT-BOX -->
+                <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="text-sm font-extrabold text-[#0f294a] flex items-center gap-2">
+                            <i class="fa-solid fa-location-crosshairs text-sky-600"></i> Startpunkt
+                        </h2>
+                        <span id="loc-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                            Wartet…
+                        </span>
+                    </div>
+
+                    <div id="loc-status" class="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-2.5 leading-snug">
+                        Standortabfrage startet automatisch in Kürze…
+                    </div>
+
+                    <!-- ADRESS-SUCHE (Nominatim) -->
+                    <div class="flex items-center gap-1.5">
+                        <input id="start-address-input" type="text" placeholder="Start-Adresse eingeben (z. B. Straße, PLZ, Ort)..."
+                            class="flex-1 min-w-0 bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-sky-500">
+                        <button id="btn-search-address" type="button"
+                            class="px-3 py-2 rounded-xl bg-[#0f294a] hover:bg-slate-800 text-white text-xs font-bold transition shrink-0 flex items-center gap-1.5 shadow-sm">
+                            <i class="fa-solid fa-magnifying-glass"></i> Suchen
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-2">
+                        <button id="btn-gps" type="button"
+                            class="w-full py-2.5 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-sm">
+                            <i class="fa-solid fa-location-arrow"></i> Live-Standort (GPS)
+                        </button>
+                        <button id="btn-manual-pin" type="button"
+                            class="w-full py-2 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 text-[#0f294a] border border-slate-300 text-xs font-semibold transition flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-thumbtack"></i> Manueller Pin auf Karte
+                        </button>
+                    </div>
+                </div>
+
+                <!-- ROUTENPLANER-BOX -->
+                <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 space-y-3">
+                    <h2 class="text-sm font-extrabold text-[#0f294a] flex items-center gap-2">
+                        <i class="fa-solid fa-route text-orange-600"></i> Routenplaner
+                    </h2>
+
+                    <div>
+                        <label for="route-target-select" class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Ziel-Halle (14)</label>
+                        <select id="route-target-select"
+                            class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-sky-500">
+                        </select>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-1.5">
+                        <button id="trans-driving" type="button" data-mode="driving"
+                            class="trans-btn py-2 rounded-xl text-xs font-bold border bg-[#0f294a] text-white border-[#0f294a] flex flex-col items-center gap-1 transition">
+                            <i class="fa-solid fa-car"></i> Auto
+                        </button>
+                        <button id="trans-cycling" type="button" data-mode="cycling"
+                            class="trans-btn py-2 rounded-xl text-xs font-bold border bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 flex flex-col items-center gap-1 transition">
+                            <i class="fa-solid fa-bicycle"></i> Fahrrad
+                        </button>
+                        <button id="trans-foot" type="button" data-mode="foot"
+                            class="trans-btn py-2 rounded-xl text-xs font-bold border bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 flex flex-col items-center gap-1 transition">
+                            <i class="fa-solid fa-person-walking"></i> Zu Fuß
+                        </button>
+                    </div>
+
+                    <div>
+                        <label for="route-kickoff-input" class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Anpfiff / Anwurfzeit</label>
+                        <input id="route-kickoff-input" type="time" value="16:00"
+                            class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500">
+                    </div>
+
+                    <!-- FLEXIBLE AUFWÄRMZEIT -->
+                    <div class="space-y-1.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <label for="route-warmup-input" class="block text-[11px] font-bold uppercase text-slate-500">Aufwärmzeit (Minuten)</label>
+                            <span id="route-warmup-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200">
+                                60 Min.
+                            </span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input id="route-warmup-input" type="number" min="0" max="180" step="5" value="60"
+                                class="w-20 bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-bold text-center focus:outline-none focus:ring-2 focus:ring-sky-500">
+                            <div class="flex flex-wrap gap-1 flex-1">
+                                <button type="button" data-warmup="30" class="warmup-quick-btn px-2 py-1 rounded-lg text-[10px] font-bold border bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 transition">30</button>
+                                <button type="button" data-warmup="45" class="warmup-quick-btn px-2 py-1 rounded-lg text-[10px] font-bold border bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 transition">45</button>
+                                <button type="button" data-warmup="60" class="warmup-quick-btn px-2 py-1 rounded-lg text-[10px] font-bold border bg-[#0f294a] text-white border-[#0f294a] transition">60</button>
+                                <button type="button" data-warmup="75" class="warmup-quick-btn px-2 py-1 rounded-lg text-[10px] font-bold border bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 transition">75</button>
+                                <button type="button" data-warmup="90" class="warmup-quick-btn px-2 py-1 rounded-lg text-[10px] font-bold border bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 transition">90</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button id="btn-calc-route" type="button"
+                        class="w-full py-2.5 px-3 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-sm">
+                        <i class="fa-solid fa-diamond-turn-right"></i> Route berechnen
+                    </button>
+
+                    <div id="route-result" class="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                        Startpunkt wählen, Ziel-Halle festlegen und auf <strong>„Route berechnen“</strong> klicken.
+                    </div>
+                </div>
+
+                <!-- HALLEN-AUSWAHL -->
+                <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-sm font-extrabold text-[#0f294a] flex items-center gap-2">
+                            <i class="fa-solid fa-map-pin text-sky-600"></i> Halle fokussieren
+                        </h2>
+                        <button id="btn-reset-map" type="button" class="text-[11px] font-bold text-sky-700 hover:underline">
+                            Alle zeigen
+                        </button>
+                    </div>
+                    <select id="sidebar-hall-select"
+                        class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-sky-500">
+                    </select>
+                </div>
+            </aside>
+
+            <!-- RECHTE KARTENANSICHT -->
+            <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-3 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+                    <div class="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                        <i class="fa-solid fa-map text-sky-600"></i>
+                        <span>14 offizielle Hallen der Oberliga Brandenburg Männer 2026/2027</span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2.5 text-[11px] text-slate-500">
+                        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-600 inline-block"></span> Nord/Ost</span>
+                        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-indigo-600 inline-block"></span> Mitte/West</span>
+                        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-orange-600 inline-block"></span> Süd/Lausitz</span>
+                    </div>
+                </div>
+                <div id="map"></div>
+            </div>
+        </section>
+
+        <!-- ===================================================== -->
+        <!-- TAB 2: OLB MÄNNER 2026/27 (TABELLE & SPIELPLAN)       -->
+        <!-- ===================================================== -->
+        <section id="tab-schedule" class="hidden space-y-4">
+
+            <!-- LIGA-INFO & TOOLBAR -->
+            <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 space-y-3">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <h2 class="text-base sm:text-lg font-extrabold text-[#0f294a]">
+                            Oberliga Brandenburg Männer – Saison 2026/2027
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            Vollständiger Spielplan (132 Begegnungen, alle 12 Teams einheitlich ausgeschrieben). Ergebnisse sind direkt editierbar – die Tabelle rechnet sich live neu.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- RESULT SYNC TOOLBAR -->
+                <div class="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button id="btn-export-results" type="button"
+                            class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 transition shadow-sm">
+                            <i class="fa-solid fa-file-export"></i> Ergebnisse exportieren (JSON)
+                        </button>
+                        <label for="input-import-results"
+                            class="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold flex items-center gap-1.5 transition shadow-sm cursor-pointer">
+                            <i class="fa-solid fa-file-import"></i> JSON importieren
+                            <input id="input-import-results" type="file" accept=".json,application/json" class="hidden">
+                        </label>
+                        <button id="btn-reset-results" type="button"
+                            class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-300 hover:border-rose-200 text-xs font-bold flex items-center gap-1.5 transition">
+                            <i class="fa-solid fa-rotate-left"></i> Eigene Änderungen zurücksetzen
+                        </button>
+                    </div>
+                    <span id="sync-status-badge"
+                        class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                        Basisstand (132 Spiele)
+                    </span>
+                </div>
+            </div>
+
+            <!-- LIVE-BERECHNETE TABELLE -->
+            <div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+                <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                    <h3 class="text-sm sm:text-base font-bold text-[#0f294a]">
+                        Tabelle (live berechnet aus allen eingetragenen Ergebnissen inkl. WG = 2:0 Heim)
+                    </h3>
+                    <span id="table-games-badge" class="text-[11px] font-semibold text-slate-500">
+                        0 gewertete Spiele
+                    </span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead>
+                            <tr class="bg-[#0f294a] text-white text-[11px] uppercase tracking-wider">
+                                <th class="px-3 py-2.5 text-center w-12">Rang</th>
+                                <th class="px-3 py-2.5">Team</th>
+                                <th class="px-3 py-2.5 text-center">Spiele</th>
+                                <th class="px-3 py-2.5 text-center">S</th>
+                                <th class="px-3 py-2.5 text-center">U</th>
+                                <th class="px-3 py-2.5 text-center">N</th>
+                                <th class="px-3 py-2.5 text-center">Tore</th>
+                                <th class="px-3 py-2.5 text-center">+/-</th>
+                                <th class="px-3 py-2.5 text-center">Punkte</th>
+                            </tr>
+                        </thead>
+                        <tbody id="standings-tbody" class="divide-y divide-slate-200"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- FILTER & SPIELPLAN (132 SPIELE) -->
+            <div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+                <div class="p-4 bg-slate-50 border-b border-slate-200 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="text-sm sm:text-base font-bold text-[#0f294a]">
+                            Spielplan (Ergebnisse direkt editierbar, Format XX:XX)
+                        </h3>
+                        <span id="schedule-count-badge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-800 border border-orange-200">
+                            132 von 132 Spielen
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                        <!-- MANNSCHAFT -->
+                        <div class="md:col-span-4">
+                            <label for="schedule-team-filter" class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Mannschaft</label>
+                            <select id="schedule-team-filter"
+                                class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-sky-500">
+                            </select>
+                        </div>
+
+                        <!-- TEXTSUCHE -->
+                        <div class="md:col-span-5">
+                            <label for="schedule-search" class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Textsuche (Datum, Halle, Team, Ergebnis)</label>
+                            <input id="schedule-search" type="text" placeholder="z. B. 12.09.2026, 2300, Wildau, Ahrensdorf, Finsterwalde…"
+                                class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+                        </div>
+
+                        <!-- STATUS TOGGLES -->
+                        <div class="md:col-span-3">
+                            <span class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Status</span>
+                            <div class="grid grid-cols-3 gap-1 bg-white border border-slate-300 p-1 rounded-xl">
+                                <button type="button" data-status="all"
+                                    class="status-toggle-btn py-1.5 rounded-lg text-[11px] font-bold bg-[#0f294a] text-white transition">
+                                    Alle
+                                </button>
+                                <button type="button" data-status="played"
+                                    class="status-toggle-btn py-1.5 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-slate-100 transition">
+                                    Gespielt
+                                </button>
+                                <button type="button" data-status="open"
+                                    class="status-toggle-btn py-1.5 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-slate-100 transition">
+                                    Offen
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead>
+                            <tr class="bg-[#0f294a] text-white text-[11px] uppercase tracking-wider">
+                                <th class="px-3 py-2.5">Datum</th>
+                                <th class="px-3 py-2.5">Uhrzeit</th>
+                                <th class="px-3 py-2.5">Halle</th>
+                                <th class="px-3 py-2.5">Heim</th>
+                                <th class="px-3 py-2.5">Gast</th>
+                                <th class="px-3 py-2.5 text-center w-36">Ergebnis</th>
+                            </tr>
+                        </thead>
+                        <tbody id="schedule-tbody" class="divide-y divide-slate-200"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================================================== -->
+        <!-- TAB 3: HALLENVERZEICHNIS                              -->
+        <!-- ===================================================== -->
+        <section id="tab-halls" class="hidden space-y-4">
+            <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-base sm:text-lg font-extrabold text-[#0f294a]">
+                        Hallenverzeichnis &amp; GeoJSON-Export (14 Spielstätten)
+                    </h2>
+                    <p class="text-xs text-slate-500">
+                        Alle offiziellen Hallen der Oberliga Brandenburg Männer 2026/2027 (WGS84 / EPSG:4326).
+                    </p>
+                </div>
+                <button id="btn-download-geojson" type="button"
+                    class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-bold flex items-center gap-2 shadow-sm transition">
+                    <i class="fa-solid fa-download"></i> GeoJSON herunterladen
+                </button>
+            </div>
+
+            <div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+                <div class="p-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                    <div class="w-full sm:w-96">
+                        <input id="halls-search" type="text" placeholder="Hallen-Nr., Name, Adresse oder Verein suchen…"
+                            class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+                    </div>
+                    <span id="halls-count-badge" class="text-xs font-bold text-slate-600">14 Hallen</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead>
+                            <tr class="bg-[#0f294a] text-white text-[11px] uppercase tracking-wider">
+                                <th class="px-3 py-2.5 w-24">Hallen-Nr.</th>
+                                <th class="px-3 py-2.5">Name</th>
+                                <th class="px-3 py-2.5">Adresse</th>
+                                <th class="px-3 py-2.5 text-right">Aktion</th>
+                            </tr>
+                        </thead>
+                        <tbody id="halls-tbody" class="divide-y divide-slate-200"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="bg-white border-t border-slate-200 py-3 px-4 text-center text-[11px] text-slate-500">
+        HVBB Navigator – Oberliga Brandenburg Männer 2026/2027 • Kartendaten: &copy; OpenStreetMap-Mitwirkende
+    </footer>
+
+    <script>
+        /* =========================================================
+           1. SPEICHER-SCHLÜSSEL & 14 OFFIZIELLE HALLEN
+           ========================================================= */
+        const STORAGE_KEY = "hvbb_olb_2026_27_results_v2";
+        const WARMUP_STORAGE_KEY = "hvbb_olb_2026_27_warmup_min";
+
+        const HALLS = [
+            { id: "1200", name: "Sporthalle Lychen", address: "Pannwitzallee 1, 17279 Lychen", teams: "SV Berolina Lychen", lat: 53.2116, lon: 13.3189, color: "#0284c7" },
+            { id: "1301", name: "Sportzentrum Westend", address: "Heegermühler Straße 69a, 16225 Eberswalde", teams: "1. SV Eberswalde", lat: 52.8336, lon: 13.7975, color: "#0284c7" },
+            { id: "1430", name: "Sporthalle am Wasserturm", address: "Oranienburger Straße 1, 16321 Bernau", teams: "HSV Bernauer Bären", lat: 52.6798, lon: 13.5784, color: "#0284c7" },
+            { id: "1440", name: "Sporthalle der Oberschule Bernau", address: "Heinersdorfer Straße 52, 16321 Bernau", teams: "HSV Bernauer Bären", lat: 52.6815, lon: 13.6002, color: "#0284c7" },
+            { id: "1840", name: "Löcknitz-Halle", address: "An der Löcknitz 4, 15537 Grünheide", teams: "Grünheider SV", lat: 52.4216, lon: 13.8168, color: "#0284c7" },
+            { id: "2300", name: 'Sport- und Schwimmhalle "Wildorado"', address: "Jahnstraße 30, 15745 Wildau", teams: "HSV Wildau 1950", lat: 52.3177, lon: 13.6352, color: "#4f46e5" },
+            { id: "2606", name: "Sporthalle Sachsendorfer Oberschule", address: "Schwarzheider Straße, 03048 Cottbus", teams: "Lausitzer HC Cottbus II", lat: 51.7376, lon: 14.3168, color: "#ea580c" },
+            { id: "2618", name: "Lausitz-Arena Halle 1", address: "Hermann-Löns-Straße 19, 03050 Cottbus", teams: "Lausitzer HC Cottbus II", lat: 51.7495, lon: 14.3279, color: "#ea580c" },
+            { id: "3020", name: "Sporthalle Ahrensdorf", address: "Alte Potsdamer Straße 18, 14974 Ludwigsfelde-OT Ahrensdorf", teams: "HSG Ahrensdorf/Schenkenhorst", lat: 52.3372, lon: 13.2104, color: "#4f46e5" },
+            { id: "3105", name: "Paul-Schumann Sporthalle", address: "Martin-Luther-Straße 5, 15806 Zossen OT Wünsdorf", teams: "MTV Wünsdorf 1910", lat: 52.1643, lon: 13.4655, color: "#4f46e5" },
+            { id: "3600", name: "Sporthalle Finsterwalde", address: "Tuchmacher Straße 24, 03238 Finsterwalde", teams: "BSV Grün-Weiß Finsterwalde", lat: 51.6305, lon: 13.7117, color: "#ea580c" },
+            { id: "3700", name: "Sporthalle Liebenwerda", address: "Heinrich-Heine-Straße 40, 04924 Bad Liebenwerda", teams: "HC Bad Liebenwerda", lat: 51.5194, lon: 13.4048, color: "#ea580c" },
+            { id: "4702", name: "Sporthalle der JVA", address: "Max-Josef-Metzger-Straße 41, 14772 Brandenburg", teams: "SV 63 Brandenburg-West", lat: 52.4184, lon: 12.5023, color: "#4f46e5" },
+            { id: "4819", name: "Sporthalle der Heinrich-Zille-Grundschule", address: "Friedrich-Naumann-Straße 74, 14532 Stahnsdorf", teams: "HSG RSV Teltow/Ruhlsdorf", lat: 52.3879, lon: 13.2141, color: "#4f46e5" }
+        ];
+
+        const HALLS_MAP = {};
+        HALLS.forEach(function (h) { HALLS_MAP[h.id] = h; });
+
+        /* =========================================================
+           2. DIE 12 EXAKTEN, VOLLSTÄNDIG AUSGESCHRIEBENEN MANNSCHAFTEN
+           ========================================================= */
+        const TEAMS = [
+            "HSV Bernauer Bären",
+            "HC Bad Liebenwerda",
+            "Grünheider SV",
+            "HSG RSV Teltow/Ruhlsdorf",
+            "MTV Wünsdorf 1910",
+            "SV 63 Brandenburg-West",
+            "Lausitzer HC Cottbus II",
+            "HSV Wildau 1950",
+            "SV Berolina Lychen",
+            "1. SV Eberswalde",
+            "BSV Grün-Weiß Finsterwalde",
+            "HSG Ahrensdorf/Schenkenhorst"
+        ];
+
+        /* =========================================================
+           3. ALLE 132 SPIELE DER OBERLIGA BRANDENBURG MÄNNER 2026/27
+              (Jedes Team: genau 11 Heim- & 11 Auswärtsspiele = 22)
+           ========================================================= */
+        const BASELINE_MATCHES = [
+            // --- 12.09.2026 (6 Spiele) ---
+            { date: "12.09.2026", time: "16:00", hall: "1301", home: "1. SV Eberswalde", away: "HC Bad Liebenwerda", score: "27:33", note: "" },
+            { date: "12.09.2026", time: "16:15", hall: "3600", home: "BSV Grün-Weiß Finsterwalde", away: "MTV Wünsdorf 1910", score: "29:38", note: "" },
+            { date: "12.09.2026", time: "16:30", hall: "1440", home: "HSV Bernauer Bären", away: "HSG Ahrensdorf/Schenkenhorst", score: "43:32", note: "" },
+            { date: "12.09.2026", time: "18:00", hall: "1840", home: "Grünheider SV", away: "HSG RSV Teltow/Ruhlsdorf", score: "26:22", note: "" },
+            { date: "12.09.2026", time: "18:30", hall: "1200", home: "SV Berolina Lychen", away: "Lausitzer HC Cottbus II", score: "WG", note: "WG" },
+            { date: "12.09.2026", time: "19:00", hall: "2300", home: "HSV Wildau 1950", away: "SV 63 Brandenburg-West", score: "32:31", note: "" },
+
+            // --- 19.09.2026 (6 Spiele) ---
+            { date: "19.09.2026", time: "16:15", hall: "4819", home: "HSG RSV Teltow/Ruhlsdorf", away: "SV Berolina Lychen", score: "33:24", note: "" },
+            { date: "19.09.2026", time: "16:30", hall: "3700", home: "HC Bad Liebenwerda", away: "HSV Wildau 1950", score: "35:31", note: "" },
+            { date: "19.09.2026", time: "16:30", hall: "2618", home: "Lausitzer HC Cottbus II", away: "1. SV Eberswalde", score: "24:27", note: "" },
+            { date: "19.09.2026", time: "18:00", hall: "4702", home: "SV 63 Brandenburg-West", away: "BSV Grün-Weiß Finsterwalde", score: "31:27", note: "" },
+            { date: "19.09.2026", time: "18:15", hall: "3020", home: "HSG Ahrensdorf/Schenkenhorst", away: "Grünheider SV", score: "28:36", note: "" },
+            { date: "19.09.2026", time: "18:30", hall: "3105", home: "MTV Wünsdorf 1910", away: "HSV Bernauer Bären", score: "30:31", note: "" },
+
+            // --- 26.09.2026 (6 Spiele) ---
+            { date: "26.09.2026", time: "15:00", hall: "2618", home: "Lausitzer HC Cottbus II", away: "HSV Wildau 1950", score: "36:28", note: "t" },
+            { date: "26.09.2026", time: "16:00", hall: "1840", home: "Grünheider SV", away: "MTV Wünsdorf 1910", score: "27:26", note: "" },
+            { date: "26.09.2026", time: "16:15", hall: "4819", home: "HSG RSV Teltow/Ruhlsdorf", away: "1. SV Eberswalde", score: "36:25", note: "t" },
+            { date: "26.09.2026", time: "16:30", hall: "1430", home: "HSV Bernauer Bären", away: "BSV Grün-Weiß Finsterwalde", score: "29:20", note: "" },
+            { date: "26.09.2026", time: "16:30", hall: "3700", home: "HC Bad Liebenwerda", away: "SV 63 Brandenburg-West", score: "30:21", note: "" },
+            { date: "26.09.2026", time: "18:30", hall: "1200", home: "SV Berolina Lychen", away: "HSG Ahrensdorf/Schenkenhorst", score: "42:25", note: "" },
+
+            // --- 10.10.2026 / 11.10.2026 (6 Spiele) ---
+            { date: "10.10.2026", time: "16:15", hall: "4819", home: "HSG RSV Teltow/Ruhlsdorf", away: "HSV Wildau 1950", score: "31:28", note: "" },
+            { date: "10.10.2026", time: "16:15", hall: "3600", home: "BSV Grün-Weiß Finsterwalde", away: "Grünheider SV", score: "23:33", note: "" },
+            { date: "10.10.2026", time: "18:00", hall: "4702", home: "SV 63 Brandenburg-West", away: "HSV Bernauer Bären", score: "25:32", note: "" },
+            { date: "10.10.2026", time: "18:15", hall: "3020", home: "HSG Ahrensdorf/Schenkenhorst", away: "1. SV Eberswalde", score: "28:28", note: "" },
+            { date: "10.10.2026", time: "18:30", hall: "3105", home: "MTV Wünsdorf 1910", away: "SV Berolina Lychen", score: "42:18", note: "" },
+            { date: "11.10.2026", time: "16:30", hall: "2618", home: "Lausitzer HC Cottbus II", away: "HC Bad Liebenwerda", score: "31:33", note: "v" },
+
+            // --- 17.10.2026 (6 Spiele) ---
+            { date: "17.10.2026", time: "13:00", hall: "2606", home: "Lausitzer HC Cottbus II", away: "SV 63 Brandenburg-West", score: "26:27", note: "" },
+            { date: "17.10.2026", time: "16:00", hall: "1301", home: "1. SV Eberswalde", away: "MTV Wünsdorf 1910", score: "34:38", note: "" },
+            { date: "17.10.2026", time: "16:30", hall: "3700", home: "HC Bad Liebenwerda", away: "HSG RSV Teltow/Ruhlsdorf", score: "30:28", note: "" },
+            { date: "17.10.2026", time: "18:00", hall: "1840", home: "Grünheider SV", away: "HSV Bernauer Bären", score: "32:33", note: "" },
+            { date: "17.10.2026", time: "18:00", hall: "1200", home: "SV Berolina Lychen", away: "BSV Grün-Weiß Finsterwalde", score: "30:26", note: "" },
+            { date: "17.10.2026", time: "19:00", hall: "2300", home: "HSV Wildau 1950", away: "HSG Ahrensdorf/Schenkenhorst", score: "29:24", note: "" },
+
+            // --- 31.10.2026 (1 Spiel) ---
+            { date: "31.10.2026", time: "16:30", hall: "2618", home: "Lausitzer HC Cottbus II", away: "Grünheider SV", score: "31:26", note: "v" },
+
+            // --- 07.11.2026 (5 Spiele) ---
+            { date: "07.11.2026", time: "16:15", hall: "3600", home: "BSV Grün-Weiß Finsterwalde", away: "1. SV Eberswalde", score: "33:29", note: "" },
+            { date: "07.11.2026", time: "16:30", hall: "1440", home: "HSV Bernauer Bären", away: "SV Berolina Lychen", score: "34:33", note: "" },
+            { date: "07.11.2026", time: "18:00", hall: "4702", home: "SV 63 Brandenburg-West", away: "Grünheider SV", score: "33:28", note: "" },
+            { date: "07.11.2026", time: "18:15", hall: "3020", home: "HSG Ahrensdorf/Schenkenhorst", away: "HC Bad Liebenwerda", score: "31:41", note: "" },
+            { date: "07.11.2026", time: "18:30", hall: "3105", home: "MTV Wünsdorf 1910", away: "HSV Wildau 1950", score: "37:35", note: "" },
+
+            // --- 14.11.2026 / 15.11.2026 (6 Spiele) ---
+            { date: "14.11.2026", time: "16:30", hall: "1301", home: "1. SV Eberswalde", away: "HSV Bernauer Bären", score: "25:31", note: "v" },
+            { date: "14.11.2026", time: "16:30", hall: "3700", home: "HC Bad Liebenwerda", away: "MTV Wünsdorf 1910", score: "29:29", note: "" },
+            { date: "14.11.2026", time: "18:30", hall: "1200", home: "SV Berolina Lychen", away: "Grünheider SV", score: "22:23", note: "" },
+            { date: "14.11.2026", time: "19:00", hall: "2300", home: "HSV Wildau 1950", away: "BSV Grün-Weiß Finsterwalde", score: "35:30", note: "" },
+            { date: "14.11.2026", time: "19:00", hall: "4702", home: "SV 63 Brandenburg-West", away: "HSG RSV Teltow/Ruhlsdorf", score: "29:39", note: "" },
+            { date: "15.11.2026", time: "14:30", hall: "2618", home: "Lausitzer HC Cottbus II", away: "HSG Ahrensdorf/Schenkenhorst", score: "29:22", note: "" },
+
+            // --- 28.11.2026 (6 Spiele) ---
+            { date: "28.11.2026", time: "16:00", hall: "1840", home: "Grünheider SV", away: "1. SV Eberswalde", score: "36:27", note: "" },
+            { date: "28.11.2026", time: "16:15", hall: "3600", home: "BSV Grün-Weiß Finsterwalde", away: "HC Bad Liebenwerda", score: "25:37", note: "" },
+            { date: "28.11.2026", time: "18:15", hall: "3020", home: "HSG Ahrensdorf/Schenkenhorst", away: "HSG RSV Teltow/Ruhlsdorf", score: "31:32", note: "" },
+            { date: "28.11.2026", time: "18:30", hall: "3105", home: "MTV Wünsdorf 1910", away: "Lausitzer HC Cottbus II", score: "32:41", note: "" },
+            { date: "28.11.2026", time: "18:30", hall: "1200", home: "SV Berolina Lychen", away: "SV 63 Brandenburg-West", score: "32:35", note: "" },
+            { date: "28.11.2026", time: "19:00", hall: "1440", home: "HSV Bernauer Bären", away: "HSV Wildau 1950", score: "29:19", note: "" },
+
+            // --- 05.12.2026 (6 Spiele) ---
+            { date: "05.12.2026", time: "14:15", hall: "2618", home: "Lausitzer HC Cottbus II", away: "BSV Grün-Weiß Finsterwalde", score: "39:30", note: "" },
+            { date: "05.12.2026", time: "16:15", hall: "4819", home: "HSG RSV Teltow/Ruhlsdorf", away: "MTV Wünsdorf 1910", score: "23:23", note: "" },
+            { date: "05.12.2026", time: "16:30", hall: "1301", home: "1. SV Eberswalde", away: "SV Berolina Lychen", score: "29:29", note: "v" },
+            { date: "05.12.2026", time: "16:30", hall: "3700", home: "HC Bad Liebenwerda", away: "HSV Bernauer Bären", score: "26:22", note: "" },
+            { date: "05.12.2026", time: "18:00", hall: "4702", home: "SV 63 Brandenburg-West", away: "HSG Ahrensdorf/Schenkenhorst", score: "37:25", note: "" },
+            { date: "05.12.2026", time: "19:00", hall: "2300", home: "HSV Wildau 1950", away: "Grünheider SV", score: "33:29", note: "" },
+
+            // --- 12.12.2026 (5 Spiele) ---
+            { date: "12.12.2026", time: "14:00", hall: "1840", home: "Grünheider SV", away: "HC Bad Liebenwerda", score: "30:20", note: "" },
+            { date: "12.12.2026", time: "16:15", hall: "3600", home: "BSV Grün-Weiß Finsterwalde", away: "HSG RSV Teltow/Ruhlsdorf", score: "26:38", note: "" },
+            { date: "12.12.2026", time: "16:30", hall: "1440", home: "HSV Bernauer Bären", away: "Lausitzer HC Cottbus II", score: "39:23", note: "" },
+            { date: "12.12.2026", time: "18:30", hall: "3105", home: "MTV Wünsdorf 1910", away: "HSG Ahrensdorf/Schenkenhorst", score: "37:31", note: "" },
+            { date: "12.12.2026", time: "19:00", hall: "2300", home: "HSV Wildau 1950", away: "SV Berolina Lychen", score: "38:19", note: "t" },
+
+            // --- 19.12.2026 (1 Spiel) ---
+            { date: "19.12.2026", time: "16:15", hall: "4819", home: "HSG RSV Teltow/Ruhlsdorf", away: "HSV Bernauer Bären", score: "", note: "v" },
+
+            // --- 09.01.2027 (3 Spiele) ---
+            { date: "09.01.2027", time: "16:30", hall: "3700", home: "HC Bad Liebenwerda", away: "SV Berolina Lychen", score: "", note: "" },
+            { date: "09.01.2027", time: "18:00", hall: "2300", home: "HSV Wildau 1950", away: "1. SV Eberswalde", score: "", note: "" },
+            { date: "09.01.2027", time: "18:15", hall: "3020", home: "HSG Ahrensdorf/Schenkenhorst", away: "BSV Grün-Weiß Finsterwalde", score: "", note: "" },
+
+            // --- 23.01.2027 / 30.01.2027 / 06.02.2027 (3 Spiele) ---
+            { date: "23.01.2027", time: "18:00", hall: "1301", home: "1. SV Eberswalde", away: "SV 63 Brandenburg-West", score: "", note: "" },
+            { date: "30.01.2027", time: "18:00", hall: "4702", home: "SV 63 Brandenburg-West", away: "MTV Wünsdorf 1910", score: "", note: "" },
+            { date: "06.02.2027", time: "16:15", hall: "4819", home: "HSG RSV Teltow/Ruhlsdorf", away: "Lausitzer HC Cottbus II", score: "", note: "v" },
+
+            // --- 13.02.2027 (5 Spiele) ---
+            { date: "13.02.2027", time: "16:15", hall: "4819", home: "HSG RSV Teltow/Ruhlsdorf", away: "Grünheider SV", score: "", note: "" },
+            { date: "13.02.2027", time: "16:30", hall: "3700", home: "HC Bad Liebenwerda", away: "1. SV Eberswalde", score: "", note: "" },
+            { date: "13.02.2027", time: "18:00", hall: "4702", home: "SV 63 Brandenburg-West", away: "HSV Wildau 1950", score: "", note: "" },
+            { date: "13.02.2027", time: "18:15", hall: "3020", home: "HSG Ahrensdorf/Schenkenhorst", away: "HSV Bernauer Bären", score: "", note: "" },
+            { date: "13.02.2027", time: "18:30", hall: "3105", home: "MTV Wünsdorf 1910", away: "BSV Grün-Weiß Finsterwalde", score: "", note: "" },
+
+            // --- 20.02.2027 (6 Spiele) ---
+            { date: "20.02.2027", time: "14:00", hall: "1840", home: "Grünheider SV", away: "HSG Ahrensdorf/Schenkenhorst", score: "", note: "" },
+            { date: "20.02.2027", time: "16:00", hall: "1301", home: "1. SV Eberswalde", away: "Lausitzer HC Cottbus II", score: "", note: "" },
+            { date: "20.02.2027", time: "16:15", hall: "3600", home: "BSV Grün-Weiß Finsterwalde", away: "SV 63 Brandenburg-West", score: "", note: "" },
+            { date: "20.02.2027", time: "16:30", hall: "1440", home: "HSV Bernauer Bären", away: "MTV Wünsdorf 1910", score: "", note: "" },
+            { date: "20.02.2027", time: "18:30", hall: "1200", home: "SV Berolina Lychen", away: "HSG RSV Teltow/Ruhlsdorf", score: "", note: "" },
+            { date: "20.02.2027", time: "19:00", hall: "2300", home: "HSV Wildau 1950", away: "HC Bad Liebenwerda", score: "", note: "" },
+
+            // --- 27.02.2027 (6 Spiele) ---
+            { date: "27.02.2027", time: "16:15", hall: "3600", home: "BSV Grün-Weiß Finsterwalde", away: "HSV Bernauer Bären", score: "", note: "" },
+            { date: "27.02.2027", time: "16:30", hall: "1301", home: "1. SV Eberswalde", away: "HSG RSV Teltow/Ruhlsdorf", score: "", note: "t/v" },
+            { date: "27.02.2027", time: "18:00", hall: "4702", home: "SV 63 Brandenburg-West", away: "HC Bad Liebenwerda", score: "", note: "" },
+            { date: "27.02.2027", time: "18:15", hall: "3020", home: "HSG Ahrensdorf/Schenkenhorst", away: "SV Berolina Lychen", score: "", note: "" },
+            { date: "27.02.2027", time: "18:30", hall: "3105", home: "MTV Wünsdorf 1910", away: "Grünheider SV", score: "", note: "" },
+            { date: "27.02.2027", time: "20:00", hall: "2300", home: "HSV Wildau 1950", away: "Lausitzer HC Cottbus II", score: "", note: "" },
+
+            // --- 06.03.2027 (6 Spiele) ---
+            { date: "06.03.2027", time: "16:30", hall: "3700", home: "HC Bad Liebenwerda", away: "Lausitzer HC Cottbus II", score: "", note: "" },
+            { date: "06.03.2027", time: "16:30", hall: "1301", home: "1. SV Eberswalde", away: "HSG Ahrensdorf/Schenkenhorst", score: "", note: "v" },
+            { date: "06.03.2027", time: "16:30", hall: "1200", home: "SV Berolina Lychen", away: "MTV Wünsdorf 1910", score: "", note: "" },
+            { date: "06.03.2027", time: "16:30", hall: "1440", home: "HSV Bernauer Bären", away: "SV 63 Brandenburg-West", score: "", note: "" },
+            { date: "06.03.2027", time: "18:00", hall: "1840", home: "Grünheider SV", away: "BSV Grün-Weiß Finsterwalde", score: "", note: "" },
+            { date: "06.03.2027", time: "19:00", hall: "2300", home: "HSV Wildau 1950", away: "HSG RSV Teltow/Ruhlsdorf", score: "", note: "" },
+
+            // --- 13.03.2027 / 20.03.2027 / 03.04.2027 (3 Spiele) ---
+            { date: "13.03.2027", time: "18:00", hall: "4702", home: "SV 63 Brandenburg-West", away: "SV Berolina Lychen", score: "", note: "" },
+            { date: "20.03.2027", time: "16:30", hall: "3700", home: "HC Bad Liebenwerda", away: "Grünheider SV", score: "", note: "" },
+            { date: "03.04.2027", time: "16:00", hall: "2618", home: "Lausitzer HC Cottbus II", away: "SV Berolina Lychen", score: "", note: "v" },
+
+            // --- 10.04.2027 / 11.04.2027 (6 Spiele) ---
+            { date: "10.04.2027", time: "16:15", hall: "3600", home: "BSV Grün-Weiß Finsterwalde", away: "SV Berolina Lychen", score: "", note: "" },
+            { date: "10.04.2027", time: "16:15", hall: "4819", home: "HSG RSV Teltow/Ruhlsdorf", away: "HC Bad Liebenwerda", score: "", note: "" },
+            { date: "10.04.2027", time: "18:15", hall: "3020", home: "HSG Ahrensdorf/Schenkenhorst", away: "HSV Wildau 1950", score: "", note: "" },
+            { date: "10.04.2027", time: "18:30", hall: "3105", home: "MTV Wünsdorf 1910", away: "1. SV Eberswalde", score: "", note: "" },
+            { date: "10.04.2027", time: "19:00", hall: "4702", home: "SV 63 Brandenburg-West", away: "Lausitzer HC Cottbus II", score: "", note: "" },
+            { date: "11.04.2027", time: "16:00", hall: "1440", home: "HSV Bernauer Bären", away: "Grünheider SV", score: "", note: "" },
+
+            // --- 17.04.2027 (6 Spiele) ---
+            { date: "17.04.2027", time: "14:15", hall: "2618", home: "Lausitzer HC Cottbus II", away: "HSG RSV Teltow/Ruhlsdorf", score: "", note: "" },
+            { date: "17.04.2027", time: "16:00", hall: "1301", home: "1. SV Eberswalde", away: "BSV Grün-Weiß Finsterwalde", score: "", note: "" },
+            { date: "17.04.2027", time: "16:00", hall: "1840", home: "Grünheider SV", away: "SV 63 Brandenburg-West", score: "", note: "" },
+            { date: "17.04.2027", time: "16:30", hall: "3700", home: "HC Bad Liebenwerda", away: "HSG Ahrensdorf/Schenkenhorst", score: "", note: "" },
+            { date: "17.04.2027", time: "18:00", hall: "2300", home: "HSV Wildau 1950", away: "MTV Wünsdorf 1910", score: "", note: "" },
+            { date: "17.04.2027", time: "19:00", hall: "1200", home: "SV Berolina Lychen", away: "HSV Bernauer Bären", score: "", note: "" },
+
+            // --- 24.04.2027 (6 Spiele) ---
+            { date: "24.04.2027", time: "16:00", hall: "1840", home: "Grünheider SV", away: "SV Berolina Lychen", score: "", note: "" },
+            { date: "24.04.2027", time: "16:15", hall: "3600", home: "BSV Grün-Weiß Finsterwalde", away: "HSV Wildau 1950", score: "", note: "" },
+            { date: "24.04.2027", time: "16:15", hall: "4819", home: "HSG RSV Teltow/Ruhlsdorf", away: "SV 63 Brandenburg-West", score: "", note: "" },
+            { date: "24.04.2027", time: "16:30", hall: "1440", home: "HSV Bernauer Bären", away: "1. SV Eberswalde", score: "", note: "" },
+            { date: "24.04.2027", time: "18:15", hall: "3020", home: "HSG Ahrensdorf/Schenkenhorst", away: "Lausitzer HC Cottbus II", score: "", note: "" },
+            { date: "24.04.2027", time: "18:30", hall: "3105", home: "MTV Wünsdorf 1910", away: "HC Bad Liebenwerda", score: "", note: "" },
+
+            // --- 01.05.2027 / 02.05.2027 (5 Spiele) ---
+            { date: "01.05.2027", time: "14:15", hall: "2618", home: "Lausitzer HC Cottbus II", away: "MTV Wünsdorf 1910", score: "", note: "" },
+            { date: "01.05.2027", time: "16:15", hall: "4819", home: "HSG RSV Teltow/Ruhlsdorf", away: "HSG Ahrensdorf/Schenkenhorst", score: "", note: "" },
+            { date: "01.05.2027", time: "16:30", hall: "3700", home: "HC Bad Liebenwerda", away: "BSV Grün-Weiß Finsterwalde", score: "", note: "" },
+            { date: "02.05.2027", time: "16:00", hall: "2300", home: "HSV Wildau 1950", away: "HSV Bernauer Bären", score: "", note: "" },
+            { date: "02.05.2027", time: "16:00", hall: "1301", home: "1. SV Eberswalde", away: "Grünheider SV", score: "", note: "" },
+
+            // --- 22.05.2027 (6 Spiele) ---
+            { date: "22.05.2027", time: "16:00", hall: "1840", home: "Grünheider SV", away: "HSV Wildau 1950", score: "", note: "" },
+            { date: "22.05.2027", time: "16:15", hall: "3600", home: "BSV Grün-Weiß Finsterwalde", away: "Lausitzer HC Cottbus II", score: "", note: "" },
+            { date: "22.05.2027", time: "16:30", hall: "1440", home: "HSV Bernauer Bären", away: "HC Bad Liebenwerda", score: "", note: "" },
+            { date: "22.05.2027", time: "18:00", hall: "1200", home: "SV Berolina Lychen", away: "1. SV Eberswalde", score: "", note: "" },
+            { date: "22.05.2027", time: "18:15", hall: "3020", home: "HSG Ahrensdorf/Schenkenhorst", away: "SV 63 Brandenburg-West", score: "", note: "" },
+            { date: "22.05.2027", time: "18:30", hall: "3105", home: "MTV Wünsdorf 1910", away: "HSG RSV Teltow/Ruhlsdorf", score: "", note: "" },
+
+            // --- 29.05.2027 (5 Spiele) ---
+            { date: "29.05.2027", time: "16:15", hall: "4819", home: "HSG RSV Teltow/Ruhlsdorf", away: "BSV Grün-Weiß Finsterwalde", score: "", note: "" },
+            { date: "29.05.2027", time: "18:00", hall: "2618", home: "Lausitzer HC Cottbus II", away: "HSV Bernauer Bären", score: "", note: "" },
+            { date: "29.05.2027", time: "18:00", hall: "1200", home: "SV Berolina Lychen", away: "HSV Wildau 1950", score: "", note: "t" },
+            { date: "29.05.2027", time: "18:00", hall: "4702", home: "SV 63 Brandenburg-West", away: "1. SV Eberswalde", score: "", note: "" },
+            { date: "29.05.2027", time: "18:15", hall: "3020", home: "HSG Ahrensdorf/Schenkenhorst", away: "MTV Wünsdorf 1910", score: "", note: "" },
+
+            // --- 05.06.2027 (6 Spiele) ---
+            { date: "05.06.2027", time: "18:30", hall: "1301", home: "1. SV Eberswalde", away: "HSV Wildau 1950", score: "", note: "" },
+            { date: "05.06.2027", time: "18:30", hall: "1200", home: "SV Berolina Lychen", away: "HC Bad Liebenwerda", score: "", note: "" },
+            { date: "05.06.2027", time: "18:30", hall: "1840", home: "Grünheider SV", away: "Lausitzer HC Cottbus II", score: "", note: "" },
+            { date: "05.06.2027", time: "18:30", hall: "1440", home: "HSV Bernauer Bären", away: "HSG RSV Teltow/Ruhlsdorf", score: "", note: "" },
+            { date: "05.06.2027", time: "18:30", hall: "3600", home: "BSV Grün-Weiß Finsterwalde", away: "HSG Ahrensdorf/Schenkenhorst", score: "", note: "" },
+            { date: "05.06.2027", time: "18:30", hall: "3105", home: "MTV Wünsdorf 1910", away: "SV 63 Brandenburg-West", score: "", note: "" }
+        ];
+
+        // Arbeitskopie der Spiele
+        let MATCHES = BASELINE_MATCHES.map(function (m) {
+            return { date: m.date, time: m.time, hall: m.hall, home: m.home, away: m.away, score: m.score, note: m.note };
+        });
+
+        /* =========================================================
+           4. APP-ZUSTAND
+           ========================================================= */
+        let map = null;
+        let markersLayer = null;
+        let routeLayer = null;
+        let userLayer = null;
+        const hallMarkers = {};
+
+        let userLocation = null;
+        let manualPinMode = false;
+        let transportMode = "driving";
+        let routeTargetId = "2300";
+        let warmupMinutes = 60;
+        let lastRouteState = null;
+        let statusFilter = "all"; // "all" | "played" | "open"
+
+        /* =========================================================
+           5. HILFSFUNKTIONEN (inkl. fehlertoleranter Normalisierung)
+           ========================================================= */
+        function norm(s) {
+            return String(s || "")
+                .toLowerCase()
+                .replace(/\.\.\./g, "")
+                .replace(/\s+/g, " ")
+                .trim();
+        }
+
+        function matchKey(m) {
+            return m.date + "|" + m.home + "|" + m.away;
+        }
+
+        function isMatchPlayed(m) {
+            const s = norm(m.score).toUpperCase();
+            if (!s) return false;
+            return s === "WG" || s === "WH" || /^\d{1,2}\s*:\s*\d{1,2}$/.test(s);
+        }
+
+        function setSyncBadge(text, type) {
+            const el = document.getElementById("sync-status-badge");
+            if (!el) return;
+            el.textContent = text;
+            if (type === "ok") {
+                el.className = "text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200";
+            } else if (type === "warn") {
+                el.className = "text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200";
+            } else {
+                el.className = "text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200";
+            }
+        }
+
+        function haversineKm(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        function formatDuration(sec) {
+            const totalMin = Math.max(1, Math.round(sec / 60));
+            const h = Math.floor(totalMin / 60);
+            const m = totalMin % 60;
+            return h > 0 ? (h + " Std. " + m + " Min.") : (m + " Min.");
+        }
+
+        function computeDepartureTime(kickoffStr, travelSec, customWarmupMin) {
+            if (!kickoffStr || kickoffStr.indexOf(":") === -1) return "–";
+            const parts = kickoffStr.split(":");
+            const kMin = parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
+            const travelMin = Math.ceil(travelSec / 60);
+            const wMin = (typeof customWarmupMin === "number" && !isNaN(customWarmupMin)) ? customWarmupMin : warmupMinutes;
+            let depMin = kMin - wMin - travelMin;
+            while (depMin < 0) depMin += 1440;
+            const hh = String(Math.floor(depMin / 60)).padStart(2, "0");
+            const mm = String(depMin % 60).padStart(2, "0");
+            return hh + ":" + mm + " Uhr";
+        }
+
+        function loadWarmupMinutes() {
+            try {
+                const raw = localStorage.getItem(WARMUP_STORAGE_KEY);
+                if (raw !== null) {
+                    const parsed = parseInt(raw, 10);
+                    if (!isNaN(parsed) && parsed >= 0 && parsed <= 180) return parsed;
+                }
+            } catch (e) {}
+            return 60;
+        }
+
+        function setWarmupMinutes(val, saveToStorage) {
+            let parsed = parseInt(val, 10);
+            if (isNaN(parsed)) parsed = 60;
+            parsed = Math.max(0, Math.min(180, parsed));
+            warmupMinutes = parsed;
+
+            const inp = document.getElementById("route-warmup-input");
+            const badge = document.getElementById("route-warmup-badge");
+            if (inp && parseInt(inp.value, 10) !== parsed) inp.value = String(parsed);
+            if (badge) badge.textContent = parsed + " Min.";
+
+            document.querySelectorAll(".warmup-quick-btn").forEach(function (btn) {
+                const isAct = parseInt(btn.getAttribute("data-warmup"), 10) === parsed;
+                btn.className = isAct
+                    ? "warmup-quick-btn px-2 py-1 rounded-lg text-[10px] font-bold border bg-[#0f294a] text-white border-[#0f294a] transition"
+                    : "warmup-quick-btn px-2 py-1 rounded-lg text-[10px] font-bold border bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 transition";
+            });
+
+            if (saveToStorage) {
+                try { localStorage.setItem(WARMUP_STORAGE_KEY, String(parsed)); } catch (e) {}
+            }
+
+            if (lastRouteState) renderRouteSummary();
+        }
+
+        /* =========================================================
+           6. ERGEBNIS-SYNC & LIVE-TABELLENBERECHNUNG (inkl. WG)
+           ========================================================= */
+        function loadLocalOverrides() {
+            try {
+                return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+            } catch (e) {
+                return {};
+            }
+        }
+
+        function saveLocalOverride(key, val) {
+            try {
+                const store = loadLocalOverrides();
+                store[key] = val;
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+            } catch (e) {}
+        }
+
+        function applyOverrides(overrideMap) {
+            if (!overrideMap) return 0;
+            let count = 0;
+            MATCHES.forEach(function (m) {
+                const k = matchKey(m);
+                if (Object.prototype.hasOwnProperty.call(overrideMap, k)) {
+                    m.score = String(overrideMap[k] || "").trim();
+                    count++;
+                }
+            });
+            return count;
+        }
+
+        async function syncResultsOnStartup() {
+            let remoteCount = 0;
+            try {
+                const resp = await fetch("./ergebnisse.json?t=" + Date.now(), { cache: "no-store" });
+                if (resp.ok) {
+                    const data = await resp.json();
+                    const remoteMap = data.results || data;
+                    remoteCount = applyOverrides(remoteMap);
+                }
+            } catch (e) {}
+
+            const localMap = loadLocalOverrides();
+            const localKeys = Object.keys(localMap).length;
+            if (localKeys > 0) {
+                applyOverrides(localMap);
+                setSyncBadge("Lokal gespeichert (" + localKeys + " Änderung" + (localKeys === 1 ? "" : "en") + ")", "ok");
+            } else if (remoteCount > 0) {
+                setSyncBadge("ergebnisse.json geladen (" + remoteCount + " Spiele)", "ok");
+            } else {
+                setSyncBadge("Basisstand (" + MATCHES.length + " Spiele)", "neutral");
+            }
+
+            renderStandingsTable();
+            renderScheduleTable();
+        }
+
+        function recalculateStandings() {
+            const table = {};
+            TEAMS.forEach(function (team) {
+                table[team] = { team: team, played: 0, s: 0, u: 0, n: 0, gf: 0, ga: 0, ptsPlus: 0, ptsMinus: 0 };
+            });
+
+            let scoredGames = 0;
+            MATCHES.forEach(function (m) {
+                const raw = String(m.score || "").trim().toUpperCase();
+                if (!raw) return;
+
+                const home = table[m.home];
+                const away = table[m.away];
+                if (!home || !away) return;
+
+                // Wertung WG = 2:0 Punkte für Heimmannschaft (ohne Tore)
+                if (raw === "WG") {
+                    scoredGames++;
+                    home.played += 1;
+                    away.played += 1;
+                    home.s += 1; home.ptsPlus += 2;
+                    away.n += 1; away.ptsMinus += 2;
+                    return;
+                }
+
+                // Wertung WH = 2:0 Punkte für Gastmannschaft (ohne Tore)
+                if (raw === "WH") {
+                    scoredGames++;
+                    home.played += 1;
+                    away.played += 1;
+                    away.s += 1; away.ptsPlus += 2;
+                    home.n += 1; home.ptsMinus += 2;
+                    return;
+                }
+
+                const match = raw.match(/^(\d{1,2})\s*:\s*(\d{1,2})$/);
+                if (!match) return;
+
+                const hGoals = parseInt(match[1], 10);
+                const aGoals = parseInt(match[2], 10);
+
+                scoredGames++;
+                home.played += 1;
+                away.played += 1;
+                home.gf += hGoals;
+                home.ga += aGoals;
+                away.gf += aGoals;
+                away.ga += hGoals;
+
+                if (hGoals > aGoals) {
+                    home.s += 1; home.ptsPlus += 2;
+                    away.n += 1; away.ptsMinus += 2;
+                } else if (hGoals < aGoals) {
+                    away.s += 1; away.ptsPlus += 2;
+                    home.n += 1; home.ptsMinus += 2;
+                } else {
+                    home.u += 1; home.ptsPlus += 1; home.ptsMinus += 1;
+                    away.u += 1; away.ptsPlus += 1; away.ptsMinus += 1;
+                }
+            });
+
+            const sorted = Object.values(table).sort(function (a, b) {
+                if (b.ptsPlus !== a.ptsPlus) return b.ptsPlus - a.ptsPlus;
+                const diffA = a.gf - a.ga;
+                const diffB = b.gf - b.ga;
+                if (diffB !== diffA) return diffB - diffA;
+                if (b.gf !== a.gf) return b.gf - a.gf;
+                return a.team.localeCompare(b.team, "de");
+            });
+
+            return { rows: sorted, scoredGames: scoredGames };
+        }
+
+        function exportResultsJson() {
+            const results = {};
+            MATCHES.forEach(function (m) {
+                const val = String(m.score || "").trim();
+                if (val) results[matchKey(m)] = val;
+            });
+            const payload = {
+                updated: new Date().toLocaleString("de-DE"),
+                league: "Oberliga Brandenburg Männer 2026/2027",
+                results: results
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = "ergebnisse.json";
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            setSyncBadge("Exportiert (" + Object.keys(results).length + " Spiele)", "ok");
+        }
+
+        function importResultsJson(file) {
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function (ev) {
+                try {
+                    const parsed = JSON.parse(ev.target.result);
+                    const mapData = parsed.results || parsed;
+                    const count = applyOverrides(mapData);
+                    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(mapData)); } catch (e) {}
+                    renderStandingsTable();
+                    renderScheduleTable();
+                    setSyncBadge("Importiert (" + count + " Spiele)", "ok");
+                } catch (err) {
+                    setSyncBadge("Import-Fehler: Ungültiges JSON", "warn");
+                }
+            };
+            reader.readAsText(file, "utf-8");
+        }
+
+        function resetLocalResults() {
+            try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+            MATCHES = BASELINE_MATCHES.map(function (m) {
+                return { date: m.date, time: m.time, hall: m.hall, home: m.home, away: m.away, score: m.score, note: m.note };
+            });
+            renderStandingsTable();
+            renderScheduleTable();
+            setSyncBadge("Zurückgesetzt auf Basisstand", "neutral");
+        }
+
+        /* =========================================================
+           7. INITIALISIERUNG (DOMContentLoaded)
+           ========================================================= */
+        document.addEventListener("DOMContentLoaded", function () {
+            setWarmupMinutes(loadWarmupMinutes(), false);
+            initDropdowns();
+            renderStandingsTable();
+            renderScheduleTable();
+            renderHallsTable();
+            bindEvents();
+            initMap();
+            syncResultsOnStartup();
+
+            // Stabilitätsregel: Auto-GPS erst nach 1500ms im try/catch-Block
+            setTimeout(function () {
+                try {
+                    requestUserLocation(true);
+                } catch (e) {
+                    setLocStatus("Automatische GPS-Abfrage nicht verfügbar.", "warn");
+                }
+            }, 1500);
+        });
+
+        function initDropdowns() {
+            const routeSel = document.getElementById("route-target-select");
+            const sideSel = document.getElementById("sidebar-hall-select");
+            const teamSel = document.getElementById("schedule-team-filter");
+
+            const hallOptions = HALLS.map(function (h) {
+                return '<option value="' + h.id + '">' + h.id + ' – ' + h.name + ' (' + h.teams + ')</option>';
+            }).join("");
+
+            routeSel.innerHTML = hallOptions;
+            routeSel.value = routeTargetId;
+            sideSel.innerHTML = '<option value="">– Halle zum Zoomen wählen –</option>' + hallOptions;
+
+            teamSel.innerHTML = '<option value="">Alle Mannschaften (12)</option>' +
+                TEAMS.map(function (t) {
+                    return '<option value="' + t + '">' + t + '</option>';
+                }).join("");
+        }
+
+        function bindEvents() {
+            // Tabs
+            document.getElementById("tab-btn-map").addEventListener("click", function () { switchTab("map"); });
+            document.getElementById("tab-btn-schedule").addEventListener("click", function () { switchTab("schedule"); });
+            document.getElementById("tab-btn-halls").addEventListener("click", function () { switchTab("halls"); });
+
+            // Standort & Adress-Suche
+            document.getElementById("btn-search-address").addEventListener("click", searchStartAddress);
+            document.getElementById("start-address-input").addEventListener("keydown", function (e) {
+                if (e.key === "Enter") {
+                    e.preventDefault();
+                    searchStartAddress();
+                }
+            });
+            document.getElementById("btn-gps").addEventListener("click", function () { requestUserLocation(false); });
+            document.getElementById("btn-manual-pin").addEventListener("click", function () { toggleManualPin(); });
+
+            // Routenplaner
+            document.getElementById("route-target-select").addEventListener("change", function (e) {
+                routeTargetId = e.target.value;
+            });
+            document.querySelectorAll(".trans-btn").forEach(function (btn) {
+                btn.addEventListener("click", function () {
+                    setTransportMode(btn.getAttribute("data-mode"));
+                });
+            });
+            document.getElementById("route-kickoff-input").addEventListener("input", function () {
+                if (lastRouteState) renderRouteSummary();
+            });
+            document.getElementById("route-kickoff-input").addEventListener("change", function () {
+                if (lastRouteState) renderRouteSummary();
+            });
+            document.getElementById("route-warmup-input").addEventListener("input", function (e) {
+                setWarmupMinutes(e.target.value, true);
+            });
+            document.getElementById("route-warmup-input").addEventListener("change", function (e) {
+                setWarmupMinutes(e.target.value, true);
+            });
+            document.querySelectorAll(".warmup-quick-btn").forEach(function (btn) {
+                btn.addEventListener("click", function () {
+                    setWarmupMinutes(btn.getAttribute("data-warmup"), true);
+                });
+            });
+            document.getElementById("btn-calc-route").addEventListener("click", calculateAndRenderRoute);
+
+            // Hallen-Auswahl & Reset
+            document.getElementById("sidebar-hall-select").addEventListener("change", function (e) {
+                if (e.target.value) focusHallOnMap(e.target.value);
+            });
+            document.getElementById("btn-reset-map").addEventListener("click", function () {
+                if (map) {
+                    const bounds = L.latLngBounds(HALLS.map(function (h) { return [h.lat, h.lon]; }));
+                    map.flyToBounds(bounds.pad(0.15), { duration: 0.6 });
+                }
+            });
+
+            // Ergebnis-Toolbar
+            document.getElementById("btn-export-results").addEventListener("click", exportResultsJson);
+            document.getElementById("input-import-results").addEventListener("change", function (e) {
+                importResultsJson(e.target.files[0]);
+                e.target.value = "";
+            });
+            document.getElementById("btn-reset-results").addEventListener("click", resetLocalResults);
+
+            // Filter & Status-Toggles
+            document.getElementById("schedule-team-filter").addEventListener("change", renderScheduleTable);
+            document.getElementById("schedule-search").addEventListener("input", renderScheduleTable);
+            document.querySelectorAll(".status-toggle-btn").forEach(function (btn) {
+                btn.addEventListener("click", function () {
+                    statusFilter = btn.getAttribute("data-status");
+                    document.querySelectorAll(".status-toggle-btn").forEach(function (b) {
+                        const isAct = b.getAttribute("data-status") === statusFilter;
+                        b.className = isAct
+                            ? "status-toggle-btn py-1.5 rounded-lg text-[11px] font-bold bg-[#0f294a] text-white transition"
+                            : "status-toggle-btn py-1.5 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-slate-100 transition";
+                    });
+                    renderScheduleTable();
+                });
+            });
+
+            document.getElementById("halls-search").addEventListener("input", renderHallsTable);
+            document.getElementById("btn-download-geojson").addEventListener("click", downloadGeoJSON);
+        }
+
+        function initMap() {
+            const mapEl = document.getElementById("map");
+            if (typeof L === "undefined") {
+                mapEl.innerHTML = '<div class="p-6 text-center text-rose-700 font-semibold">Leaflet konnte nicht geladen werden. Bitte Internetverbindung prüfen.</div>';
+                return;
+            }
+
+            map = L.map("map", { zoomControl: true }).setView([52.35, 13.55], 8);
+            L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+                maxZoom: 18,
+                attribution: "&copy; OpenStreetMap"
+            }).addTo(map);
+
+            markersLayer = L.layerGroup().addTo(map);
+            routeLayer = L.layerGroup().addTo(map);
+            userLayer = L.layerGroup().addTo(map);
+
+            HALLS.forEach(function (h) {
+                const icon = L.divIcon({
+                    className: "",
+                    html: '<div class="hall-pin" style="background:' + h.color + ';">' + h.id + '</div>',
+                    iconSize: [40, 24],
+                    iconAnchor: [20, 12],
+                    popupAnchor: [0, -12]
+                });
+
+                const popupHtml = '<div class="text-xs space-y-1.5 min-w-[230px]">' +
+                    '<div class="flex items-center justify-between gap-2">' +
+                        '<span class="font-mono font-bold px-2 py-0.5 rounded bg-slate-100 text-[#0f294a]">Halle ' + h.id + '</span>' +
+                        '<span class="text-[10px] font-semibold text-orange-600">OLB M 2026/27</span>' +
+                    '</div>' +
+                    '<div class="font-bold text-sm text-[#0f294a] leading-snug">' + h.name + '</div>' +
+                    '<div class="text-slate-600">' + h.address + '</div>' +
+                    '<div class="text-slate-700 font-medium pt-1 border-t border-slate-200"><i class="fa-solid fa-shield-halved text-sky-600 mr-1"></i> ' + h.teams + '</div>' +
+                    '<button type="button" onclick="window.routeToHall(\'' + h.id + '\')" class="mt-1.5 w-full py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-bold flex items-center justify-center gap-1.5">' +
+                        '<i class="fa-solid fa-route"></i> Route hierher' +
+                    '</button>' +
+                '</div>';
+
+                const marker = L.marker([h.lat, h.lon], { icon: icon }).bindPopup(popupHtml).addTo(markersLayer);
+                hallMarkers[h.id] = marker;
+            });
+
+            const bounds = L.latLngBounds(HALLS.map(function (h) { return [h.lat, h.lon]; }));
+            map.fitBounds(bounds.pad(0.15));
+
+            map.on("click", function (e) {
+                if (manualPinMode) {
+                    setUserLocation(e.latlng.lat, e.latlng.lng, "Manueller Pin", 0, "manual");
+                    toggleManualPin(false);
+                }
+            });
+
+            setTimeout(function () { if (map) map.invalidateSize(); }, 200);
+        }
+
+        function switchTab(tab) {
+            document.getElementById("tab-map").classList.toggle("hidden", tab !== "map");
+            document.getElementById("tab-schedule").classList.toggle("hidden", tab !== "schedule");
+            document.getElementById("tab-halls").classList.toggle("hidden", tab !== "halls");
+
+            const act = "px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition bg-white text-[#0f294a] shadow-sm";
+            const inact = "px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition text-sky-100 hover:bg-white/10";
+
+            document.getElementById("tab-btn-map").className = tab === "map" ? act : inact;
+            document.getElementById("tab-btn-schedule").className = tab === "schedule" ? act : inact;
+            document.getElementById("tab-btn-halls").className = tab === "halls" ? act : inact;
+
+            if (tab === "map" && map) {
+                setTimeout(function () { map.invalidateSize(); }, 200);
+            }
+        }
+
+        /* =========================================================
+           8. STANDORTABFRAGE & OSRM-ROUTENPLANER
+           ========================================================= */
+        function setLocStatus(text, type) {
+            const el = document.getElementById("loc-status");
+            const badge = document.getElementById("loc-badge");
+            el.textContent = text;
+            if (type === "ok") {
+                badge.textContent = "Aktiv";
+                badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200";
+            } else if (type === "warn") {
+                badge.textContent = "Fallback";
+                badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200";
+            } else {
+                badge.textContent = "Wartet…";
+                badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200";
+            }
+        }
+
+        function setUserLocation(lat, lon, label, accuracy, source) {
+            userLocation = { lat: lat, lon: lon, label: label };
+            if (!userLayer) return;
+            userLayer.clearLayers();
+
+            if (accuracy && accuracy > 0) {
+                L.circle([lat, lon], {
+                    radius: Math.min(accuracy, 2000),
+                    color: "#2563eb",
+                    fillColor: "#3b82f6",
+                    fillOpacity: 0.14,
+                    weight: 1.5
+                }).addTo(userLayer);
+            }
+
+            const pulseIcon = L.divIcon({
+                className: "",
+                html: '<div class="user-pulse-wrap"><div class="user-pulse-ring"></div><div class="user-pulse-dot"></div></div>',
+                iconSize: [24, 24],
+                iconAnchor: [12, 12]
+            });
+
+            L.marker([lat, lon], { icon: pulseIcon })
+                .bindPopup("<strong>Startpunkt:</strong> " + label)
+                .addTo(userLayer);
+
+            setLocStatus(label + " (" + lat.toFixed(4) + ", " + lon.toFixed(4) + ")", "ok");
+            if (map) {
+                map.flyTo([lat, lon], source === "auto" ? 11 : 12, { duration: 0.8 });
+            }
+        }
+
+        function requestUserLocation(isAuto) {
+            if (!navigator.geolocation) {
+                setLocStatus("GPS wird nicht unterstützt. Bitte Schnell-Standort nutzen.", "warn");
+                return;
+            }
+            if (!isAuto) setLocStatus("Suche GPS-Position…", "warn");
+
+            try {
+                navigator.geolocation.getCurrentPosition(
+                    function (pos) {
+                        setUserLocation(pos.coords.latitude, pos.coords.longitude, "Live-GPS", pos.coords.accuracy, isAuto ? "auto" : "gps");
+                    },
+                    function () {
+                        setLocStatus("GPS blockiert oder nicht verfügbar. Nutze Schnell-Standort oder Kartenklick.", "warn");
+                    },
+                    { timeout: 4000, enableHighAccuracy: false, maximumAge: 60000 }
+                );
+            } catch (err) {
+                setLocStatus("GPS übersprungen. Bitte Schnell-Standort wählen.", "warn");
+            }
+        }
+
+        async function searchStartAddress() {
+            const input = document.getElementById("start-address-input");
+            const btn = document.getElementById("btn-search-address");
+            const query = (input ? input.value : "").trim();
+
+            if (!query) {
+                setLocStatus("Bitte zuerst eine Start-Adresse eingeben.", "warn");
+                return;
+            }
+
+            if (btn) btn.disabled = true;
+            setLocStatus("Suche Adresse…", "warn");
+
+            try {
+                const url = "https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=de&q=" + encodeURIComponent(query);
+                const resp = await fetch(url, { headers: { "Accept-Language": "de" } });
+                if (!resp.ok) throw new Error("HTTP " + resp.status);
+                const data = await resp.json();
+
+                if (!Array.isArray(data) || data.length === 0) {
+                    setLocStatus("Adresse nicht gefunden – bitte genauer eingeben.", "warn");
+                    return;
+                }
+
+                const hit = data[0];
+                const lat = parseFloat(hit.lat);
+                const lon = parseFloat(hit.lon);
+                const displayName = hit.display_name || query;
+                const shortLabel = displayName.split(",").slice(0, 3).join(",").trim();
+
+                setUserLocation(lat, lon, shortLabel, 0, "address");
+
+                if (routeTargetId && HALLS_MAP[routeTargetId]) {
+                    setTimeout(calculateAndRenderRoute, 200);
+                }
+            } catch (err) {
+                setLocStatus("Adress-Suche fehlgeschlagen – bitte erneut versuchen.", "warn");
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        function toggleManualPin(forceState) {
+            manualPinMode = (typeof forceState === "boolean") ? forceState : !manualPinMode;
+            const btn = document.getElementById("btn-manual-pin");
+            if (manualPinMode) {
+                btn.className = "w-full py-2 px-3 rounded-xl bg-amber-500 text-white text-xs font-bold transition flex items-center justify-center gap-2";
+                setLocStatus("Klicke auf die Karte, um deinen Startpunkt zu setzen.", "warn");
+            } else {
+                btn.className = "w-full py-2 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 text-[#0f294a] border border-slate-300 text-xs font-semibold transition flex items-center justify-center gap-2";
+            }
+        }
+
+        function setTransportMode(mode) {
+            transportMode = mode;
+            document.querySelectorAll(".trans-btn").forEach(function (btn) {
+                const isActive = btn.getAttribute("data-mode") === mode;
+                btn.className = isActive
+                    ? "trans-btn py-2 rounded-xl text-xs font-bold border bg-[#0f294a] text-white border-[#0f294a] flex flex-col items-center gap-1 transition"
+                    : "trans-btn py-2 rounded-xl text-xs font-bold border bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 flex flex-col items-center gap-1 transition";
+            });
+        }
+
+        function focusHallOnMap(hallId) {
+            const h = HALLS_MAP[hallId];
+            if (!h) return;
+            routeTargetId = hallId;
+            const routeSel = document.getElementById("route-target-select");
+            if (routeSel) routeSel.value = hallId;
+            switchTab("map");
+            setTimeout(function () {
+                if (map) {
+                    map.flyTo([h.lat, h.lon], 14, { duration: 0.7 });
+                    if (hallMarkers[hallId]) hallMarkers[hallId].openPopup();
+                }
+            }, 220);
+        }
+
+        window.focusHallGlobal = function (hallId) {
+            focusHallOnMap(hallId);
+        };
+
+        window.routeToHall = function (hallId) {
+            routeTargetId = hallId;
+            document.getElementById("route-target-select").value = hallId;
+            switchTab("map");
+            if (!userLocation) {
+                setLocStatus("Bitte zuerst einen Startpunkt wählen (GPS, Schnell-Standort oder Pin).", "warn");
+                document.getElementById("route-result").innerHTML =
+                    '<div class="text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">Ziel-Halle <strong>' + hallId + '</strong> gewählt! Jetzt noch Startpunkt setzen.</div>';
+                return;
+            }
+            setTimeout(calculateAndRenderRoute, 220);
+        };
+
+        async function calculateAndRenderRoute() {
+            const box = document.getElementById("route-result");
+            if (!userLocation) {
+                box.innerHTML = '<div class="text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">Bitte zuerst einen Startpunkt wählen.</div>';
+                return;
+            }
+            const h = HALLS_MAP[routeTargetId] || HALLS[0];
+            const meta = {
+                driving: { label: "Auto", color: "#2563eb", detour: 1.28, speed: 65 },
+                cycling: { label: "Fahrrad", color: "#059669", detour: 1.18, speed: 16 },
+                foot: { label: "Zu Fuß", color: "#7c3aed", detour: 1.15, speed: 4.8 }
+            }[transportMode];
+
+            box.innerHTML = '<div class="text-slate-600"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Route wird berechnet…</div>';
+            if (routeLayer) routeLayer.clearLayers();
+
+            let distKm = 0;
+            let durSec = 0;
+            let coords = [];
+            let isFallback = false;
+
+            try {
+                const url = "https://router.project-osrm.org/route/v1/" + transportMode + "/" +
+                    userLocation.lon + "," + userLocation.lat + ";" +
+                    h.lon + "," + h.lat + "?overview=full&geometries=geojson";
+                const resp = await fetch(url);
+                if (!resp.ok) throw new Error("OSRM HTTP error");
+                const data = await resp.json();
+                if (!data.routes || !data.routes.length) throw new Error("No route found");
+                distKm = data.routes[0].distance / 1000.0;
+                durSec = data.routes[0].duration;
+                coords = data.routes[0].geometry.coordinates.map(function (pt) { return [pt[1], pt[0]]; });
+            } catch (err) {
+                isFallback = true;
+                distKm = haversineKm(userLocation.lat, userLocation.lon, h.lat, h.lon) * meta.detour;
+                durSec = (distKm / meta.speed) * 3600;
+                coords = [[userLocation.lat, userLocation.lon], [h.lat, h.lon]];
+            }
+
+            const line = L.polyline(coords, {
+                color: meta.color,
+                weight: isFallback ? 4 : 5,
+                dashArray: isFallback ? "8, 8" : null
+            }).addTo(routeLayer);
+
+            if (map) map.flyToBounds(line.getBounds().pad(0.22), { duration: 0.7 });
+
+            lastRouteState = {
+                modeLabel: meta.label,
+                hallName: h.name,
+                distKm: distKm,
+                durSec: durSec,
+                isFallback: isFallback
+            };
+            renderRouteSummary();
+        }
+
+        function renderRouteSummary() {
+            const box = document.getElementById("route-result");
+            if (!lastRouteState) return;
+
+            const kickoff = document.getElementById("route-kickoff-input").value || "16:00";
+            const depTime = computeDepartureTime(kickoff, lastRouteState.durSec, warmupMinutes);
+            const travelMin = Math.ceil(lastRouteState.durSec / 60);
+
+            box.innerHTML =
+                '<div class="space-y-2">' +
+                    '<div class="flex items-center justify-between gap-2">' +
+                        '<strong class="text-[#0f294a] truncate">' + lastRouteState.modeLabel + ' → ' + lastRouteState.hallName + '</strong>' +
+                        '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ' + (lastRouteState.isFallback ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800") + '">' +
+                            (lastRouteState.isFallback ? "Haversine" : "Live") +
+                        '</span>' +
+                    '</div>' +
+                    '<div class="grid grid-cols-3 gap-1.5 text-center">' +
+                        '<div class="bg-white border border-slate-200 rounded-lg p-1.5"><div class="font-extrabold text-[#0f294a]">' + formatDuration(lastRouteState.durSec) + '</div><div class="text-[10px] text-slate-500">Fahrzeit</div></div>' +
+                        '<div class="bg-white border border-slate-200 rounded-lg p-1.5"><div class="font-extrabold text-[#0f294a]">' + lastRouteState.distKm.toFixed(1).replace(".", ",") + ' km</div><div class="text-[10px] text-slate-500">Distanz</div></div>' +
+                        '<div class="bg-orange-50 border border-orange-200 rounded-lg p-1.5"><div class="font-extrabold text-orange-800">' + depTime + '</div><div class="text-[10px] text-orange-700">Abfahrt</div></div>' +
+                    '</div>' +
+                    '<div class="text-[11px] text-slate-500">Anpfiff ' + kickoff + ' Uhr − ' + warmupMinutes + ' Min. Aufwärmzeit − ' + travelMin + ' Min. Fahrt</div>' +
+                '</div>';
+        }
+
+        /* =========================================================
+           9. TAB 2: TABELLE & FEHLERTOLERANTER SPIELPLAN
+           ========================================================= */
+        function renderStandingsTable() {
+            const calc = recalculateStandings();
+            document.getElementById("table-games-badge").textContent = calc.scoredGames + " gewertete Spiele";
+
+            document.getElementById("standings-tbody").innerHTML = calc.rows.map(function (r, idx) {
+                const diff = r.gf - r.ga;
+                const diffStr = diff > 0 ? "+" + diff : String(diff);
+                return '<tr class="hover:bg-slate-50">' +
+                    '<td class="px-3 py-2 text-center font-bold text-[#0f294a]">' + (idx + 1) + '</td>' +
+                    '<td class="px-3 py-2 font-semibold text-slate-800">' + r.team + '</td>' +
+                    '<td class="px-3 py-2 text-center text-slate-600">' + r.played + '</td>' +
+                    '<td class="px-3 py-2 text-center text-emerald-700 font-semibold">' + r.s + '</td>' +
+                    '<td class="px-3 py-2 text-center text-slate-600">' + r.u + '</td>' +
+                    '<td class="px-3 py-2 text-center text-rose-700">' + r.n + '</td>' +
+                    '<td class="px-3 py-2 text-center font-mono text-xs">' + r.gf + ':' + r.ga + '</td>' +
+                    '<td class="px-3 py-2 text-center font-mono text-xs">' + diffStr + '</td>' +
+                    '<td class="px-3 py-2 text-center font-extrabold text-[#0f294a]">' + r.ptsPlus + ':' + r.ptsMinus + '</td>' +
+                '</tr>';
+            }).join("");
+        }
+
+        function renderScheduleTable() {
+            const teamFilter = document.getElementById("schedule-team-filter").value;
+            const q = norm(document.getElementById("schedule-search").value);
+            const targetNorm = norm(teamFilter);
+
+            const filtered = [];
+            MATCHES.forEach(function (m, idx) {
+                // Fehlertolerante Team-Filterung (prüft HEIM UND GAST)
+                if (targetNorm) {
+                    const homeNorm = norm(m.home);
+                    const awayNorm = norm(m.away);
+                    if (!homeNorm.includes(targetNorm) && !awayNorm.includes(targetNorm)) return;
+                }
+
+                // Status-Filter ("all" | "played" | "open")
+                const played = isMatchPlayed(m);
+                if (statusFilter === "played" && !played) return;
+                if (statusFilter === "open" && played) return;
+
+                // Freitextsuche
+                if (q) {
+                    const h = HALLS_MAP[m.hall];
+                    const hay = norm(m.date + " " + m.time + " " + m.hall + " " + m.home + " " + m.away + " " + (m.score || "") + " " + (m.note || "") + " " + (h ? h.name + " " + h.address : ""));
+                    if (!hay.includes(q)) return;
+                }
+
+                filtered.push({ match: m, index: idx });
+            });
+
+            document.getElementById("schedule-count-badge").textContent = filtered.length + " von " + MATCHES.length + " Spielen";
+            const tbody = document.getElementById("schedule-tbody");
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-6 text-center text-slate-500">Keine Spiele für diesen Filter gefunden.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(function (item) {
+                const m = item.match;
+                const h = HALLS_MAP[m.hall];
+                const title = h ? (h.name + " – " + h.address) : ("Halle " + m.hall);
+                const noteBadge = m.note
+                    ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold border border-slate-200">' + m.note + '</span>'
+                    : "";
+
+                return '<tr class="hover:bg-slate-50">' +
+                    '<td class="px-3 py-2 whitespace-nowrap font-medium text-slate-700">' + m.date + '</td>' +
+                    '<td class="px-3 py-2 whitespace-nowrap text-slate-600">' + m.time + '</td>' +
+                    '<td class="px-3 py-2 whitespace-nowrap">' +
+                        '<button type="button" onclick="window.focusHallGlobal(\'' + m.hall + '\')" title="' + title + '" ' +
+                        'class="px-2 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-[#0f294a] border border-sky-200 font-mono text-xs font-bold inline-flex items-center gap-1 transition">' +
+                        '<i class="fa-solid fa-location-dot text-sky-600"></i> ' + m.hall +
+                        '</button>' +
+                    '</td>' +
+                    '<td class="px-3 py-2 font-semibold text-slate-800">' + m.home + '</td>' +
+                    '<td class="px-3 py-2 text-slate-700">' + m.away + '</td>' +
+                    '<td class="px-3 py-1.5 text-center whitespace-nowrap">' +
+                        '<input type="text" value="' + (m.score || "") + '" placeholder="–:–" ' +
+                        'data-match-idx="' + item.index + '" ' +
+                        'class="result-input w-20 text-center font-mono font-bold text-xs px-2 py-1.5 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-[#0f294a]">' +
+                        noteBadge +
+                    '</td>' +
+                '</tr>';
+            }).join("");
+
+            tbody.querySelectorAll(".result-input").forEach(function (inp) {
+                inp.addEventListener("change", function (e) {
+                    handleResultEdit(parseInt(e.target.getAttribute("data-match-idx"), 10), e.target.value);
+                });
+                inp.addEventListener("input", function (e) {
+                    handleResultEdit(parseInt(e.target.getAttribute("data-match-idx"), 10), e.target.value);
+                });
+            });
+        }
+
+        function handleResultEdit(idx, rawVal) {
+            const m = MATCHES[idx];
+            if (!m) return;
+            const cleaned = rawVal.trim().replace(/\s+/g, "");
+            m.score = cleaned;
+            saveLocalOverride(matchKey(m), cleaned);
+            renderStandingsTable();
+            const localCount = Object.keys(loadLocalOverrides()).length;
+            setSyncBadge("Lokal gespeichert (" + localCount + " Änderung" + (localCount === 1 ? "" : "en") + ")", "ok");
+        }
+
+        /* =========================================================
+           10. TAB 3: HALLENVERZEICHNIS & GEOJSON-EXPORT
+           ========================================================= */
+        function renderHallsTable() {
+            const q = norm(document.getElementById("halls-search").value);
+            const filtered = HALLS.filter(function (h) {
+                if (!q) return true;
+                return norm(h.id + " " + h.name + " " + h.address + " " + h.teams).includes(q);
+            });
+
+            document.getElementById("halls-count-badge").textContent = filtered.length + (filtered.length === 1 ? " Halle" : " Hallen");
+            document.getElementById("halls-tbody").innerHTML = filtered.map(function (h) {
+                return '<tr class="hover:bg-slate-50">' +
+                    '<td class="px-3 py-2.5 font-mono font-bold text-[#0f294a]">' + h.id + '</td>' +
+                    '<td class="px-3 py-2.5 font-semibold text-slate-800">' + h.name + '</td>' +
+                    '<td class="px-3 py-2.5 text-slate-600">' + h.address + '</td>' +
+                    '<td class="px-3 py-2.5 text-right whitespace-nowrap">' +
+                        '<button type="button" onclick="window.focusHallGlobal(\'' + h.id + '\')" ' +
+                        'class="px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition">' +
+                        '<i class="fa-solid fa-map-location-dot"></i> Auf Karte zeigen' +
+                        '</button>' +
+                    '</td>' +
+                '</tr>';
+            }).join("");
+        }
+
+        function downloadGeoJSON() {
+            const geojson = {
+                type: "FeatureCollection",
+                name: "olb_maenner_2026_27_hallen",
+                features: HALLS.map(function (h) {
+                    return {
+                        type: "Feature",
+                        properties: {
+                            hallen_nr: h.id,
+                            name: h.name,
+                            adresse: h.address,
+                            heimverein: h.teams,
+                            liga: "Oberliga Brandenburg Männer 2026/2027"
+                        },
+                        geometry: {
+                            type: "Point",
+                            coordinates: [h.lon, h.lat]
+                        }
+                    };
+                })
+            };
+
+            const blob = new Blob([JSON.stringify(geojson, null, 2)], { type: "application/geo+json" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = "olb_maenner_2026_27_hallen.geojson";
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+    </script>
+</body>
+</html>
