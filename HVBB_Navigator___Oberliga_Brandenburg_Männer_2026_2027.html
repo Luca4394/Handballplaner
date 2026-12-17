@@ -1,8 +1,8 @@
-<link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#0f2a4a">
 <!DOCTYPE html>
 <html lang="de">
 <head>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0f2a4a">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>HVBB Navigator – Oberliga Brandenburg Männer 2026/2027</title>
@@ -1617,7 +1617,7 @@
                     };
                 })
             };
-
+      
             const blob = new Blob([JSON.stringify(geojson, null, 2)], { type: "application/geo+json" });
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
@@ -1627,6 +1627,12 @@
             a.click();
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
+        }
+    </script>
+    <script>
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+    
         }
     </script>
 </body>
